@@ -13,12 +13,21 @@ df_oot = df[df['year'] == 2025].copy()
 
 df_analytics = df[df['year'] < 2025].copy()
 
+# %%
+df_year_round = df_analytics[['year', 'dtref']].drop_duplicates()
+
+df_year_round['row_number'] = df_year_round.sort_values('dtref', ascending=False).groupby('year').cumcount()
+
+df_year_round = df_year_round[df_year_round['row_number'] > 1]
+df_year_round = df_year_round.drop('row_number', axis=1)
+# %%
+
 df_driver_year = df_analytics[['driverid', 'year', 'FlChampion']].drop_duplicates()
 
 train, test = model_selection.train_test_split(df_driver_year, random_state=42, train_size=.8, stratify=df_driver_year['FlChampion'])
 
-df_train = train.merge(df_analytics)
-df_test = test.merge(df_analytics)
+df_train = train.merge(df_analytics).merge(df_year_round, how='inner')
+df_test = test.merge(df_analytics).merge(df_year_round, how='inner')
 
 features = df_train.columns[4:]
 

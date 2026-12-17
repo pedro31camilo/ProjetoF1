@@ -3,112 +3,358 @@ import nekt
 import os
 import dotenv
 from tqdm import tqdm
+
+dotenv.load_dotenv()
+NEKT_TOKEN = os.getenv('NEKT_TOKEN')
 # %%
-nekt.data_access_token = '575qwCWPxzi5JjfIf3kY8eUqrGdKAMKWUf8ZfMmi5mdwZStcPSlaXoZqoQleAm0Y6gM5EqSDEix8gjoNGvkuMahx80PvDFv3LdasVVX3G3YZRQIRh5bYneOCxsjfZ3m7PSbkwbrwjhasJh4W4KFqWQ385oh5Ty9lPtBzi7uFx9z67rHRVF08RCzoAkopIEcC19iqh7VHDXSu4pMggyGM9wxq6ptzHx6WsdZQWEZ2WqPlZUqYwcINcPAtq5ZEKYMc'
+nekt.data_access_token = NEKT_TOKEN
 # %%
 nekt.engine = 'spark'
 # %%
-query_dates = """
-SELECT DISTINCT date(date) as dtRef
-FROM `f1_results`
-WHERE year(date) = '{year}'
-ORDER BY 1
-"""
-
 #Query de Feature Store
-query = """
-WITH results_until_data as (
-  SELECT *
-  FROM `f1_results`
-  WHERE date(date) <= date('{date}')
-  ORDER BY date DESC
-),
-results_drivers_selected as (
-  SELECT DISTINCT DriverId
-  FROM results_until_data
-  WHERE year >= (SELECT MAX(year) - 2 FROM results_until_data)
-),
-tb_results as (
-  SELECT t2.*
-  FROM results_drivers_selected AS t1
-  INNER JOIN results_until_data AS t2
-  ON t1.driverid = t2.driverid
-  ORDER BY year
-),
-tb_life as (
-  SELECT driverid,
-    count(DISTINCT year) as qtd_seasons,
-    count(*) as qtd_sessions,
-    sum(case when status = 'Finished' or status LIKE '+%' then 1 else 0 end) as Total_Finished_Sessions,
-    sum(case when mode = 'Race' then 1 else 0 end) as qtd_sessions_race,
-    sum(case when (status = 'Finished' or status LIKE '+%') and mode = 'Race' then 1 else 0 end) as Total_Finished_Sessions_Race,
-    sum(case when mode = 'Sprint' then 1 else 0 end) as qtd_sessions_sprint,
-    sum(case when (status = 'Finished' or status LIKE '+%') and mode = 'Sprint' then 1 else 0 end) as Total_Finished_Sessions_Sprint,
-    sum(case when position = 1 then 1 else 0 end) as Total_1Pos,
-    sum(case when position = 1 and mode = 'Race' then 1 else 0 end) as Total_1Pos_Race,
-    sum(case when position = 1 and mode = 'Sprint' then 1 else 0 end) as Total_1Pos_Sprint,
-    sum(case when position <= 3 then 1 else 0 end) as Total_Podio, 
-    sum(case when position <= 3 and mode = 'Race' then 1 else 0 end) as Total_Podio_Race, 
-    sum(case when position <= 3 and mode = 'Sprint' then 1 else 0 end) as Total_Podio_Sprint,
-    sum(case when position <= 5 then 1 else 0 end) as Total_Top_5, 
-    sum(case when position <= 5 and mode = 'Race' then 1 else 0 end) as Total_Top_5_Race, 
-    sum(case when position <= 5 and mode = 'Sprint' then 1 else 0 end) as Total_Top_5_Sprint,
-    sum(case when gridposition <= 5 then 1 else 0 end) as Total_Top_5_Grid, 
-    sum(case when gridposition <= 5 and mode = 'Race' then 1 else 0 end) as Total_Top_5_Grid_Race, 
-    sum(case when gridposition <= 5 and mode = 'Sprint' then 1 else 0 end) as Total_Top_5_Grid_Sprint,
-    sum(points) as PontuacaoTotal,
-    sum(case when mode = 'Race' then points end) as PontuacaoTotal_Race,
-    sum(case when mode = 'Sprint' then points end) as PontuacaoTotal_Sprint,
-    avg(gridposition) as avg_gridposition,
-    avg(case when mode = 'Race' then gridposition end) as avg_gridposition_Race,
-    avg(case when mode = 'Sprint' then gridposition end) as avg_gridposition_Sprint,
-    avg(position) as avg_position,
-    avg(case when mode = 'Race' then position end) as avg_position_Race,
-    avg(case when mode ='Sprint' then position end) as avg_position_Sprint,
-    sum(case when gridposition = 1 then 1 else 0 end) as Total_Poles,
-    sum(case when gridposition = 1 and position = 1 then 1 else 0 end) as Total_Poles_Win,
-    sum(case when gridposition = 1 and position = 1 and mode = 'Race' then 1 else 0 end) as Total_Poles_Win_Race,
-    sum(case when gridposition = 1 and position = 1 and mode = 'Sprint' then 1 else 0 end) as Total_Poles_Win_Sprint,
-    sum(case when gridposition = 1 and mode = 'Race' then 1 else 0 end) as Total_Poles_Race,  
-    sum(case when gridposition = 1 and mode = 'Sprint' then 1 else 0 end) as Total_Poles_Sprint,
-    sum(case when points >= 0 then 1 else 0 end) as Session_With_Points,
-    sum(case when points >= 0 and mode = 'Race' then 1 else 0 end) as Session_With_Points_Race,
-    sum(case when points >= 0 and mode = 'Sprint' then 1 else 0 end) as Session_With_Points_Sprint,
-    sum(case when position < gridposition then 1 else 0 end) as Total_Sessions_With_Overtakes,
-    sum(case when position < gridposition and mode = 'Race' then 1 else 0 end) as Total_Sessions_With_Overtakes_Race,
-    sum(case when position < gridposition and mode = 'Sprint' then 1 else 0 end) as Total_Sessions_With_Overtakes_Sprint,
-    avg(gridposition - position) as AVG_Overtakes,
-    avg(case when mode = 'Race' then gridposition - position end) as AVG_Overtakes_Race,
-    avg(case when mode = 'Sprint' then gridposition - position end) as AVG_Overtakes_Sprint
-  FROM tb_results
-  GROUP BY driverid
-)
-SELECT date('{date}') as DtRef, *
-FROM tb_life
-ORDER BY driverId
+query_dates = """
+SELECT DISTINCT
+	date(date) AS dt_ref
+FROM
+	f1_results
+WHERE year(date) = '{year}'
+ORDER BY
+	1
 """
-#Carregamento das tabelas necessárias para a query
-nekt.load_table(layer_name='Bronze', table_name='f1_results').createOrReplaceTempView('f1_results')
 
-#Sessão Spark
+# Minha query de Feature Store
+query = """
+
+WITH
+	results_until_date AS (
+		SELECT
+			*
+		FROM
+			f1_results
+		WHERE
+			date(date) <= date('{date}')
+		ORDER BY
+			date DESC
+	),
+	drivers_selected AS (
+		SELECT DISTINCT
+			driverid
+		FROM
+			results_until_date
+		WHERE
+			YEAR >= (
+				SELECT
+					MAX(YEAR) - 2
+				FROM
+					results_until_date
+			)
+	),
+	tb_results AS (
+		SELECT
+			t1.*
+		FROM
+			results_until_date AS t1
+			INNER JOIN drivers_selected AS t2 ON t1.driverid = t2.driverid
+		ORDER BY
+			YEAR
+	),
+	tb_life AS (
+		SELECT
+			driverid,
+			count(DISTINCT YEAR) AS qtd_seasons,
+			count(*) AS qtd_sessions,
+			sum(
+				CASE
+					WHEN (
+						status = 'Finished'
+						OR status LIKE '+%'
+					) THEN 1
+					ELSE 0
+				END
+			) AS qtde_sessions_finished,
+			sum(
+				CASE
+					WHEN mode = 'Race' THEN 1
+					ELSE 0
+				END
+			) AS qtd_race,
+			sum(
+				CASE
+					WHEN mode = 'Race'
+					AND (
+						status = 'Finished'
+						OR status LIKE '+%'
+					) THEN 1
+					ELSE 0
+				END
+			) AS qtde_sessions_finished_race,
+			sum(
+				CASE
+					WHEN mode = 'Sprint' THEN 1
+					ELSE 0
+				END
+			) AS qtd_sprint,
+			sum(
+				CASE
+					WHEN mode = 'Sprint'
+					AND (
+						status = 'Finished'
+						OR status LIKE '+%'
+					) THEN 1
+					ELSE 0
+				END
+			) AS qtde_sessions_finished_sprint,
+			sum(
+				CASE
+					WHEN POSITION = 1 THEN 1
+					ELSE 0
+				END
+			) AS qtde_1Pos,
+			sum(
+				CASE
+					WHEN POSITION = 1
+					AND MODE = 'Race' THEN 1
+					ELSE 0
+				END
+			) AS qtde_1Pos_race,
+			sum(
+				CASE
+					WHEN POSITION = 1
+					AND MODE = 'Sprint' THEN 1
+					ELSE 0
+				END
+			) AS qtde_1Pos_sprint,
+			sum(
+				CASE
+					WHEN POSITION <= 3 THEN 1
+					ELSE 0
+				END
+			) AS qtde_podios,
+			sum(
+				CASE
+					WHEN POSITION <= 3
+					AND mode = 'Race' THEN 1
+					ELSE 0
+				END
+			) AS qtde_podios_race,
+			sum(
+				CASE
+					WHEN POSITION <= 3
+					AND mode = 'Sprint' THEN 1
+					ELSE 0
+				END
+			) AS qtde_podios_sprint,
+			sum(
+				CASE
+					WHEN POSITION <= 5 THEN 1
+					ELSE 0
+				END
+			) AS qtde_pos5,
+			sum(
+				CASE
+					WHEN POSITION <= 5
+					AND mode = 'Race' THEN 1
+					ELSE 0
+				END
+			) AS qtde_pos5_race,
+			sum(
+				CASE
+					WHEN POSITION <= 5
+					AND mode = 'Sprint' THEN 1
+					ELSE 0
+				END
+			) AS qtde_pos5_sprint,
+			sum(
+				CASE
+					WHEN gridposition <= 5 THEN 1
+					ELSE 0
+				END
+			) AS qtde_gridpos5,
+			sum(
+				CASE
+					WHEN gridposition <= 5
+					AND mode = 'Race' THEN 1
+					ELSE 0
+				END
+			) AS qtde_gridpos5_race,
+			sum(
+				CASE
+					WHEN gridposition <= 5
+					AND mode = 'Sprint' THEN 1
+					ELSE 0
+				END
+			) AS qtde_gridpos5_sprint,
+			sum(points) AS qtde_points,
+			sum(
+				CASE
+					WHEN mode = 'Race' THEN points
+				END
+			) AS qtde_points_race,
+			sum(
+				CASE
+					WHEN mode = 'Sprint' THEN points
+				END
+			) AS qtde_points_sprint,
+			avg(gridposition) AS avg_gridposition,
+			avg(
+				CASE
+					WHEN mode = 'Race' THEN gridposition
+				END
+			) AS avg_gridposition_race,
+			avg(
+				CASE
+					WHEN mode = 'Sprint' THEN gridposition
+				END
+			) AS avg_gridposition_sprint,
+			avg(POSITION) AS avg_position,
+			avg(
+				CASE
+					WHEN mode = 'Race' THEN POSITION
+				END
+			) AS avg_position_race,
+			avg(
+				CASE
+					WHEN mode = 'Race' THEN POSITION
+				END
+			) AS avg_position_sprint,
+			sum(
+				CASE
+					WHEN gridposition = 1 THEN 1
+					ELSE 0
+				END
+			) AS qtde_1_gridposition,
+			sum(
+				CASE
+					WHEN gridposition = 1
+					AND mode = 'Race' THEN 1
+					ELSE 0
+				END
+			) AS qtde_1_gridposition_race,
+			sum(
+				CASE
+					WHEN gridposition = 1
+					AND mode = 'Sprint' THEN 1
+					ELSE 0
+				END
+			) AS qtde_1_gridposition_sprint,
+			sum(
+				CASE
+					WHEN gridposition = 1
+					AND POSITION = 1 THEN 1
+					ELSE 0
+				END
+			) AS qtde_pole_win,
+			sum(
+				CASE
+					WHEN gridposition = 1
+					AND POSITION = 1
+					AND mode = 'Race' THEN 1
+					ELSE 0
+				END
+			) AS qtde_pole_win_race,
+			sum(
+				CASE
+					WHEN gridposition = 1
+					AND POSITION = 1
+					AND mode = 'Sprint' THEN 1
+					ELSE 0
+				END
+			) AS qtde_pole_win_sprint,
+			sum(
+				CASE
+					WHEN points > 0 THEN 1
+					ELSE 0
+				END
+			) AS qtd_sessions_with_points,
+			sum(
+				CASE
+					WHEN mode = 'Race'
+					AND points > 0 THEN 1
+					ELSE 0
+				END
+			) AS qtd_sessions_with_points_race,
+			sum(
+				CASE
+					WHEN mode = 'Sprint'
+					AND points > 0 THEN 1
+					ELSE 0
+				END
+			) AS qtd_sessions_with_points_sprint,
+			sum(
+				CASE
+					WHEN POSITION < gridPOSITION THEN 1
+					ELSE 0
+				END
+			) AS qtde_sessions_with_overtake,
+			sum(
+				CASE
+					WHEN mode = 'Race'
+					AND POSITION < gridPOSITION THEN 1
+					ELSE 0
+				END
+			) AS qtde_sessions_with_overtake_race,
+			sum(
+				CASE
+					WHEN mode = 'Sprint'
+					AND POSITION < gridPOSITION THEN 1
+					ELSE 0
+				END
+			) AS qtde_sessions_with_overtake_sprint,
+			avg(gridPOSITION - POSITION) AS avg_overtake,
+			avg(
+				CASE
+					WHEN mode = 'Race' THEN gridPOSITION - POSITION
+				END
+			) AS avg_overtake_race,
+			avg(
+				CASE
+					WHEN mode = 'Sprint' THEN gridPOSITION - POSITION
+				END
+			) AS avg_overtake_sprint
+		FROM
+			tb_results
+		GROUP BY
+			driverid
+	)
+SELECT
+	date('{date}') AS dt_ref,
+	*
+FROM
+	tb_life
+ORDER BY
+	driverid
+
+"""
+
+# Carregamento das tabelas necessárias para a query
+(nekt.load_table(layer_name="Bronze", table_name="f1_results")
+     .createOrReplaceTempView("f1_results"))
+
+
+# Sessão spark
 spark = nekt.get_spark_session()
 
-years = list(range(1991, 2026))
+years = list(range(1991, 2025))
 
 for y in years:
-  dates = spark.sql(query_dates.format(year=y)).toPandas()['dtRef'].astype(str).tolist()
 
-  df_all = spark.sql(query.format(date=dates.pop(0)))
+	dates = (spark.sql(query_dates.format(year=y))
+		  		  .toPandas()["dt_ref"]
+				  .astype(str)
+				  .tolist())
+	
+	df_all = spark.sql(query.format(date=dates.pop(0)))
 
-  for dt in tqdm(dates):
-    df_all = df_all.union(spark.sql(query.format(date=dt)))
+	for dt in tqdm(dates):
+		df_all=df_all.union(spark.sql(query.format(date=dt)))
 
-  #Salva DataFrame resultante da query
-  nekt.save_table(
-      df=df_all,
-      layer_name='Silver',
-      table_name='fs_f1_driver_life',
-      folder_name='F1',
-  )
-  del(df_all)
+	# Salva dataframe resultante da query
+	nekt.save_table(
+			df=df_all,
+			layer_name="Silver",
+			table_name="fs_f1_driver_life",
+			folder_name="f1",
+	)
+
+	del(df_all)
 # %%

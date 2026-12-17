@@ -1,7 +1,12 @@
 # %%
 import nekt
+import os
+import dotenv
+
+dotenv.load_dotenv()
+NEKT_TOKEN = os.getenv('NEKT_TOKEN')
 # %%
-nekt.data_access_token = '575qwCWPxzi5JjfIf3kY8eUqrGdKAMKWUf8ZfMmi5mdwZStcPSlaXoZqoQleAm0Y6gM5EqSDEix8gjoNGvkuMahx80PvDFv3LdasVVX3G3YZRQIRh5bYneOCxsjfZ3m7PSbkwbrwjhasJh4W4KFqWQ385oh5Ty9lPtBzi7uFx9z67rHRVF08RCzoAkopIEcC19iqh7VHDXSu4pMggyGM9wxq6ptzHx6WsdZQWEZ2WqPlZUqYwcINcPAtq5ZEKYMc'
+nekt.data_access_token = NEKT_TOKEN
 # %%
 nekt.engine = 'spark'
 # %%
