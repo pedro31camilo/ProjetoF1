@@ -1,0 +1,9 @@
+mlflow==3.18.2
+feature-engine==1.9.4
+numpy==2.5.4
+pandas==2.3.3
+psutil==7.2.2
+scikit-learn==1.10.0
+scipy==1.18.1
+skops==0.16.0
+dotenv==1.2.4

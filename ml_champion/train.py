@@ -1,9 +1,16 @@
 # %%
+import mlflow
 import pandas as pd
+import matplotlib.pyplot as plt
 from sklearn import model_selection
 from feature_engine import imputation
 from sklearn import ensemble
 from sklearn import metrics
+from sklearn import pipeline
+
+# %%
+mlflow.set_tracking_uri('http://localhost:5000')
+mlflow.set_experiment(experiment_id=1)
 # %%
 df = pd.read_csv('../data/abt_f1_drivers_champion.csv', sep=';')
 # %%
@@ -39,40 +46,79 @@ isna = X_train.isna().sum()
 isna[isna > 0]
 # %%
 missing = imputation.ArbitraryNumberImputer(-10000, variables = X_train.columns.tolist())
-X_train_transform = missing.fit_transform(X_train)
-X_test_transform = missing.fit_transform(X_test)
-X_oot_transform = missing.fit_transform(X_oot)
-# %%
-clf = ensemble.RandomForestClassifier(min_samples_leaf=50, n_estimators=500, random_state=42, n_jobs=4)
-clf.fit(X=X_train_transform, y=y_train)
-# %%
-y_train_pred = clf.predict(X_train_transform)
-y_train_prob = clf.predict_proba(X_train_transform)[:,1]
-auc_train = metrics.roc_auc_score(y_train, y_train_prob)
-roc_train = metrics.roc_curve(y_train, y_train_prob)
-print(auc_train)
-# %%
-y_test_pred = clf.predict(X_test_transform)
-y_test_prob = clf.predict_proba(X_test_transform)[:,1]
-auc_test = metrics.roc_auc_score(y_test, y_test_prob)
-roc_test = metrics.roc_curve(y_test, y_test_prob)
-print(auc_test)
-# %%
-y_oot_pred = clf.predict(X_oot_transform)
-y_oot_prob = clf.predict_proba(X_oot_transform)[:,1]
-auc_oot = metrics.roc_auc_score(y_oot, y_oot_prob)
-roc_oot = metrics.roc_curve(y_oot, y_oot_prob)
-print(auc_oot)
-# %%
-import matplotlib.pyplot as plt
 
-plt.plot(roc_train[0], roc_train[1])
-plt.plot(roc_test[0], roc_test[1])
-plt.plot(roc_oot[0], roc_oot[1])
-plt.legend([f'Treino: {auc_train:.2f}', f'Teste: {auc_test:.2f}', f'Out Of Time: {auc_oot:.2f}'])
-plt.grid(True)
+clf = ensemble.RandomForestClassifier(
+   min_samples_leaf=50, 
+   n_estimators=500, 
+   random_state=42, 
+   n_jobs=4)
+
+# clf = ensemble.AdaBoostClassifier(
+#     n_estimators= 500, 
+#     random_state= 42, 
+#     learning_rate= 0.01)
+
+model = pipeline.Pipeline(steps=[
+    ('Imputation', missing), ('Random Forest', clf)
+])
 # %%
-feature_importance = pd.Series(clf.feature_importances_, index=X_train_transform.columns)
-feature_importance = feature_importance.sort_values(ascending=False)
-feature_importance.head(20)
+with mlflow.start_run():
+    model.fit(X_train, y_train)
+    pred_train = model.predict(X_train)
+    pred_proba_train = model.predict_proba(X_train)[:,1]
+    auc_train = metrics.roc_auc_score(y_train, pred_proba_train)
+    roc_train = metrics.roc_curve(y_train, pred_proba_train)
+
+    mlflow.log_metric('ROC Train', auc_train)
+
+    pred_test = model.predict(X_test)
+    pred_proba_test = model.predict_proba(X_test)[:,1]
+    auc_test = metrics.roc_auc_score(y_test, pred_proba_test)
+    roc_test = metrics.roc_curve(y_test, pred_proba_test)
+
+    mlflow.log_metric('ROC Test', auc_test)
+
+    pred_oot = model.predict(X_oot)
+    pred_proba_oot = model.predict_proba(X_oot)[:,1]
+    auc_oot = metrics.roc_auc_score(y_oot, pred_proba_oot)
+    roc_oot = metrics.roc_curve(y_oot, pred_proba_oot)
+
+    mlflow.log_metric('ROC Out Of Time', auc_oot)
+
+    plt.figure(dpi=300)
+    plt.plot(roc_train[0], roc_train[1])
+    plt.plot(roc_test[0], roc_test[1])
+    plt.plot(roc_oot[0], roc_oot[1])
+    plt.legend([f'Treino: {auc_train:.2f}', f'Teste: {auc_test:.2f}', f'Out Of Time: {auc_oot:.2f}'])
+    plt.grid(True)
+    plt.title('Curva ROC')
+    plt.savefig('roc_curve.png')
+    mlflow.log_artifact('roc_curve.png')
+
+    feature_importance = pd.Series(clf.feature_importances_, index=X_train.columns)
+    feature_importance = feature_importance.sort_values(ascending=False)
+    feature_importance.to_markdown('feature_importance.md')
+    mlflow.log_artifact('feature_importance.md')
+
+    trusted_types = [
+        "feature_engine.imputation.arbitrary_number.ArbitraryNumberImputer",
+        "sklearn.tree._tree.Tree",
+    ]
+
+    model.fit(df[features], df['FlChampion'])
+
+    mlflow.sklearn.log_model(model, name=f'{clf.__class__.__name__}_model', skops_trusted_types=trusted_types, registered_model_name="F1_Driver_Champion"
+)
+# %%
+data = df[df['dtref'] > '2025-01-01'].astype(str).fillna(value=-10000)
+data['id'] = data['driverid'] + '_' + data['dtref']
+payload = {'values': data.to_dict(orient='records')}
+payload
+
+# %%
+import requests
+
+resp = requests.post('http://127.0.0.1:8000/predict', json=payload)
+print(resp.status_code)
+print(resp.json())
 # %%
