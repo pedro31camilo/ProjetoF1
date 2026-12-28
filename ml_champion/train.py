@@ -7,9 +7,12 @@ from feature_engine import imputation
 from sklearn import ensemble
 from sklearn import metrics
 from sklearn import pipeline
+import dotenv
+import os
+dotenv.load_dotenv()
 
 # %%
-mlflow.set_tracking_uri('http://localhost:5000')
+mlflow.set_tracking_uri(os.getenv("MLFLOW_URI"))
 mlflow.set_experiment(experiment_id=1)
 # %%
 df = pd.read_csv('../data/abt_f1_drivers_champion.csv', sep=';')
