@@ -1,3 +1,4 @@
 *.parquet
 *.env
 __pycache__/
+mlartifacts/
